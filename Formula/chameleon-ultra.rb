@@ -30,6 +30,7 @@ class ChameleonUltra < Formula
     openssl = Formula["openssl@3"]
     openssl_prefix = openssl.opt_prefix
     
+    build_dir = buildpath/"software/src/build"
     cd "software/src" do
       mkdir "build" do
         # Set environment variables to help CMake find OpenSSL
@@ -39,7 +40,20 @@ class ChameleonUltra < Formula
                "-DCMAKE_PREFIX_PATH=#{openssl_prefix}",
                "-DOPENSSL_ROOT_DIR=#{openssl_prefix}",
                ".."
-        system "cmake", "--build", "."
+        # Build all targets explicitly
+        system "cmake", "--build", ".", "--target", "all"
+      end
+    end
+    
+    # Collect binaries from both the build directory and the output directory
+    # CMake might place them in either location depending on configuration
+    [build_dir, bin_output_dir].each do |source_dir|
+      next unless source_dir&.exist?
+      Dir.glob("#{source_dir}/*").each do |exe_path|
+        next unless File.file?(exe_path) && File.executable?(exe_path)
+        exe_name = File.basename(exe_path)
+        # Copy all executables to the output directory
+        bin_output_dir.install exe_path => exe_name unless (bin_output_dir/exe_name).exist?
       end
     end
 
@@ -67,8 +81,7 @@ class ChameleonUltra < Formula
     script_bin_dir = libexec/"script/bin"
     script_bin_dir.mkpath
     
-    # Copy binaries from build output directory
-    bin_output_dir = buildpath/"software/script/bin"
+    # Copy all binaries from build output directory
     if bin_output_dir.exist?
       cd bin_output_dir do
         Dir.glob("*").each do |exe|
